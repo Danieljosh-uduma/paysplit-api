@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: paysplit-api
+    runtime: python
+    buildCommand: pip install uv && uv sync --no-dev
+    startCommand: uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      - key: WEB_BASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: KYC_ID_KEY
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: HEPAID_BASE_URL
+        value: https://hepaid-be-dev-14573850302.europe-west1.run.app/v1
+      - key: HEPAID_SECRET_KEY
+        sync: false
+      - key: HEPAID_WEBHOOK_SECRET
+        sync: false
+      - key: PAYSTACK_BASE_URL
+        value: https://api.paystack.co
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.zeptomail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        value: emailapikey
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        value: PaySplit <no-reply@talentnation.ai>
