@@ -2,6 +2,8 @@
 
 FastAPI service for PaySplit auth, identity checks, salary accounts, double-entry ledger, split rules, transfers, transaction history, and admin operations. The companion Next.js app lives in [`../web`](../web) in this workspace.
 
+**GitHub:** [paysplit-api](https://github.com/Danieljosh-uduma/paysplit-api) · [paysplit-web](https://github.com/Danieljosh-uduma/paysplit-web)
+
 ## Local setup
 
 Requirements: Python 3.12+ and [uv](https://docs.astral.sh/uv/).
@@ -63,7 +65,7 @@ uv run python -m compileall -q app
 
 Deploy this repository as a Render web service with root directory `.`. [`render.yaml`](render.yaml) provides the service blueprint; set the `sync: false` variables in Render, including an Aiven PostgreSQL URL with SSL required. Set `APP_BASE_URL` to the Render HTTPS origin and `WEB_BASE_URL` to the Vercel HTTPS origin. Configure HePaid's webhook URL as `https://<render-origin>/api/webhooks/hepaid` and its signing secret in `HEPAID_WEBHOOK_SECRET`.
 
-Do not use the local demo seed against Aiven. Before public release, provision provider sandbox credentials and verify the complete KYC and webhook flow against those sandboxes. The web client is maintained in the separate `paysplit-web` repository; its canonical GitHub URL can be added here after the repository owner and remote are assigned.
+Do not use the local demo seed against Aiven. Before public release, provision provider sandbox credentials and verify the complete KYC and webhook flow against those sandboxes. The web client is maintained in the separate [paysplit-web repository](https://github.com/Danieljosh-uduma/paysplit-web).
 
 ## Known limits
 
