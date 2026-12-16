@@ -4,6 +4,8 @@ FastAPI service for PaySplit auth, identity checks, salary accounts, double-entr
 
 **GitHub:** [paysplit-api](https://github.com/Danieljosh-uduma/paysplit-api) · [paysplit-web](https://github.com/Danieljosh-uduma/paysplit-web)
 
+**App guide video:** [Watch how to use PaySplit](https://drive.google.com/file/d/1FbJjkxcfERZeCCJkVryPBZV8OdhCohHU/view?usp=sharing)
+
 ## Local setup
 
 Requirements: Python 3.12+ and [uv](https://docs.astral.sh/uv/).

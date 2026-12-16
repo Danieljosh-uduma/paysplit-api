@@ -67,7 +67,8 @@ app = FastAPI(
     version="0.1.0",
     description=(
         "PaySplit API. Code: [paysplit-api](https://github.com/Danieljosh-uduma/paysplit-api) "
-        "· [paysplit-web](https://github.com/Danieljosh-uduma/paysplit-web)"
+        "· [paysplit-web](https://github.com/Danieljosh-uduma/paysplit-web) "
+        "· [App guide video](https://drive.google.com/file/d/1FbJjkxcfERZeCCJkVryPBZV8OdhCohHU/view?usp=sharing)"
     ),
     lifespan=lifespan,
 )
@@ -114,6 +115,7 @@ def root() -> dict[str, str]:
         "name": "PaySplit API",
         "api_github": "https://github.com/Danieljosh-uduma/paysplit-api",
         "web_github": "https://github.com/Danieljosh-uduma/paysplit-web",
+        "guide_video": "https://drive.google.com/file/d/1FbJjkxcfERZeCCJkVryPBZV8OdhCohHU/view?usp=sharing",
     }
 
 
