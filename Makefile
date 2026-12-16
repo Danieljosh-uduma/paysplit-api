@@ -6,7 +6,7 @@ API_PORT ?= 8000
 API_HOST ?= 127.0.0.1
 
 .DEFAULT_GOAL := help
-.PHONY: help install env dev start test check seed-demo clean
+.PHONY: help install env dev start test check seed-demo credit clean
 
 help: ## Show this list
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -31,6 +31,11 @@ check: ## Check that the app imports and compiles
 
 seed-demo: ## Create the demo user and insufficient-funds split in local SQLite
 	uv run python -m app.seed_demo --apply
+
+AMOUNT ?= 50000
+credit: ## Credit an existing account in naira (EMAIL=you@example.com AMOUNT=50000)
+	@test -n "$(EMAIL)" || (echo "Use: make credit EMAIL=you@example.com AMOUNT=50000" && exit 1)
+	uv run python -m app.credit_account --apply --email "$(EMAIL)" --amount "$(AMOUNT)"
 
 clean: ## Remove Python caches
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +

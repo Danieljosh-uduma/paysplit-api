@@ -30,6 +30,12 @@ services:
         value: https://api.paystack.co
       - key: PAYSTACK_SECRET_KEY
         sync: false
+      - key: DOJAH_BASE_URL
+        value: https://sandbox.dojah.io
+      - key: DOJAH_APP_ID
+        sync: false
+      - key: DOJAH_SECRET_KEY
+        sync: false
       - key: SMTP_HOST
         value: smtp.zeptomail.com
       - key: SMTP_PORT

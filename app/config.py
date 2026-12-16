@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     paystack_base_url: str = "https://api.paystack.co"
     paystack_secret_key: str = ""
 
+    dojah_base_url: str = "https://sandbox.dojah.io"
+    dojah_app_id: str = ""
+    dojah_secret_key: str = ""
+
     smtp_host: str = "smtp.zeptomail.com"
     smtp_port: int = 465
     smtp_user: str = "emailapikey"

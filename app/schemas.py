@@ -141,21 +141,23 @@ class KycStartIn(BaseModel):
     first_name: str
     last_name: str
     dob: str | None = None
+    bank_code: str | None = None
+    account_number: str | None = None
 
     @field_validator("id_type")
     @classmethod
     def known_id_type(cls, value: str) -> str:
         value = value.strip().lower()
-        if value != "bvn":
-            raise ValueError("Paystack checks BVN only. Use your BVN.")
+        if value not in {"bvn", "nin", "vnin"}:
+            raise ValueError("Choose BVN, Virtual NIN, or NIN.")
         return value
 
     @field_validator("id_number")
     @classmethod
-    def eleven_digits(cls, value: str) -> str:
-        cleaned = re.sub(r"\s", "", value)
-        if not re.fullmatch(r"\d{11}", cleaned):
-            raise ValueError("Enter the 11 digits of your BVN.")
+    def clean_id_number(cls, value: str) -> str:
+        cleaned = re.sub(r"[\s\-]", "", value).upper()
+        if not re.fullmatch(r"(?:\d{11}|[A-Z0-9]{16})", cleaned):
+            raise ValueError("Enter an 11-digit BVN/NIN or 16-character Virtual NIN.")
         return cleaned
 
     @field_validator("first_name", "last_name")
@@ -174,12 +176,57 @@ class KycStartIn(BaseModel):
             raise ValueError("Use the date of birth as YYYY-MM-DD.")
         return value
 
+    @field_validator("bank_code")
+    @classmethod
+    def clean_bank_code(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @field_validator("account_number")
+    @classmethod
+    def ten_digits_or_none(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = re.sub(r"\s", "", value)
+        if not cleaned:
+            return None
+        if not re.fullmatch(r"\d{10}", cleaned):
+            raise ValueError("Enter the 10 digits of your bank account number.")
+        return cleaned
+
+    @model_validator(mode="after")
+    def id_matches_type(self) -> "KycStartIn":
+        if bool(self.bank_code) != bool(self.account_number):
+            raise ValueError("Select your bank and enter your 10-digit account number.")
+        if self.id_type == "vnin" and not re.fullmatch(r"[A-Z0-9]{16}", self.id_number):
+            raise ValueError("Enter the 16 characters of your Virtual NIN.")
+        if self.id_type in {"bvn", "nin"} and not re.fullmatch(r"\d{11}", self.id_number):
+            raise ValueError(f"Enter the 11 digits of your {self.id_type.upper()}.")
+        return self
+
+
+class KycLivenessIn(BaseModel):
+    image: str
+
+    @field_validator("image")
+    @classmethod
+    def non_empty_image(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Capture or upload a selfie image.")
+        if len(cleaned) > 8_000_000:
+            raise ValueError("Selfie image is too large. Keep it under 6 MB.")
+        return cleaned
+
 
 class KycCheckOut(BaseModel):
     id_type: str
     id_last4: str
     identity_name: str | None
     status: str
+    liveness_status: str = "not_required"
     reason: str | None
     created_at: datetime
 
@@ -197,8 +244,18 @@ class SalaryAccountOut(BaseModel):
 class KycStatusOut(BaseModel):
     kyc_status: str
     identity_checked: bool
+    liveness_verified: bool = False
     check: KycCheckOut | None = None
     salary_account: SalaryAccountOut | None = None
+
+
+class KycLivenessOut(BaseModel):
+    ok: bool
+    liveness_status: str
+    probability: float | None = None
+    face_detected: bool = False
+    reason: str | None = None
+    status: KycStatusOut
 
 
 class RuleSummaryOut(BaseModel):
@@ -502,6 +559,7 @@ def kyc_check_out(check: KycCheck) -> KycCheckOut:
         id_last4=check.id_last4,
         identity_name=check.identity_name,
         status=check.status,
+        liveness_status=check.liveness_status,
         reason=check.reason,
         created_at=check.created_at,
     )

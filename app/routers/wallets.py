@@ -3,6 +3,7 @@ from sqlmodel import Session, select
 
 from app import ledger
 from app.db import get_session
+from app.eligibility import require_kyc_verified
 from app.errors import conflict
 from app.models import SplitRule, User, Wallet, utcnow
 from app.ownership import owned_or_404
@@ -31,7 +32,7 @@ def list_wallets(
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_wallet(
     body: WalletIn,
-    user: User = Depends(current_user),
+    user: User = Depends(require_kyc_verified),
     session: Session = Depends(get_session),
 ) -> WalletOut:
     wallet = Wallet(

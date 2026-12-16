@@ -24,6 +24,21 @@ class User(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class PendingRegistration(SQLModel, table=True):
+    """A sign-up that waits for email verification before the account is created."""
+
+    __tablename__ = "pending_registration"
+
+    id: int | None = Field(default=None, primary_key=True)
+    email: str = Field(index=True, unique=True, max_length=255)
+    first_name: str = Field(max_length=80)
+    last_name: str = Field(max_length=80)
+    password_hash: str
+    code_hash: str | None = Field(default=None, index=True, max_length=64)
+    expires_at: datetime | None = None
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class Token(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="app_user.id", index=True)

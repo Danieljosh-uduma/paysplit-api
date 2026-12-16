@@ -86,7 +86,7 @@ def kyc_result_email(
         lines = [
             f"Hi {first_name},",
             "",
-            "Your BVN check passed.",
+            "Your identity check passed.",
         ]
         if account_number:
             lines += ["", f"Your salary account: {account_number} ({bank_name})"]

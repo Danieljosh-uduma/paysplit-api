@@ -19,6 +19,14 @@ class IdentityResult:
 
 
 @dataclass
+class LivenessResult:
+    ok: bool
+    probability: float | None = None
+    face_detected: bool = False
+    reason: str | None = None
+
+
+@dataclass
 class AccountResult:
     status: str
     provider_ref: str | None = None
@@ -38,6 +46,8 @@ class VerificationProvider(Protocol):
         first_name: str,
         last_name: str,
         dob: str | None = None,
+        bank_code: str | None = None,
+        account_number: str | None = None,
     ) -> IdentityResult:
         """Look the ID up. Raise ProviderError when the call itself fails."""
         ...

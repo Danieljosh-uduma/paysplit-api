@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from app.config import settings
 from app.db import get_session
-from app.models import Token, User, utcnow
+from app.models import PendingRegistration, Token, User, utcnow
 
 COOKIE_NAME = "ps_session"
 SESSION_MINUTES = 30
@@ -76,35 +76,29 @@ def issue_token(session: Session, user: User, kind: str, minutes: int) -> str:
     return raw
 
 
-def issue_code(session: Session, user: User, kind: str, minutes: int) -> str:
-    """Make a 6-digit code for email verification. Only its hash is stored."""
+def issue_pending_code(session: Session, pending: PendingRegistration, minutes: int) -> str:
+    """Store a 6-digit email verification code on a pending registration. Only its hash is stored."""
     code = f"{secrets.randbelow(1_000_000):06d}"
-    session.add(
-        Token(
-            user_id=user.id,
-            kind=kind,
-            token_hash=_hash_token(code),
-            expires_at=utcnow() + timedelta(minutes=minutes),
-        )
-    )
+    pending.code_hash = _hash_token(code)
+    pending.expires_at = utcnow() + timedelta(minutes=minutes)
+    session.add(pending)
     session.commit()
     return code
 
 
-def consume_code(session: Session, email: str, code: str, kind: str) -> Token | None:
-    user = session.exec(select(User).where(User.email == email.lower())).first()
-    if user is None:
-        return None
-    token = session.exec(
-        select(Token).where(Token.token_hash == _hash_token(code.strip()))
+def consume_pending_code(session: Session, email: str, code: str) -> PendingRegistration | None:
+    pending = session.exec(
+        select(PendingRegistration).where(PendingRegistration.email == email.lower())
     ).first()
-    if token is None or token.kind != kind or token.user_id != user.id:
+    if pending is None or pending.code_hash is None or pending.expires_at is None:
         return None
-    if token.used_at is not None or token.expires_at < utcnow():
+    if pending.code_hash != _hash_token(code.strip()):
         return None
-    token.used_at = utcnow()
-    session.add(token)
-    return token
+    if pending.expires_at < utcnow():
+        return None
+    pending.code_hash = ""
+    session.add(pending)
+    return pending
 
 
 def consume_token(session: Session, raw: str, kind: str) -> Token | None:

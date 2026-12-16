@@ -8,10 +8,14 @@ from app.emails import kyc_result_email, send_email
 from app.models import KycCheck, User
 from app.notifications import notify
 from app.providers.base import ProviderError
+from app.providers.dojah import provider as dojah
 from app.providers.paystack import provider as paystack
 from app.salary_accounts import get_account, provision_salary_account
 from app.schemas import (
+    BankOut,
     KycCheckOut,
+    KycLivenessIn,
+    KycLivenessOut,
     KycStartIn,
     KycStatusOut,
     kyc_check_out,
@@ -36,9 +40,18 @@ def status_out(session: Session, user: User) -> KycStatusOut:
     return KycStatusOut(
         kyc_status=user.kyc_status,
         identity_checked=bool(check and check.status == "verified"),
+        liveness_verified=bool(check and check.liveness_status == "verified"),
         check=kyc_check_out(check) if check else None,
         salary_account=salary_account_out(account),
     )
+
+
+@router.get("/banks")
+def list_kyc_banks(_: User = Depends(current_user)) -> list[BankOut]:
+    try:
+        return [BankOut(**bank) for bank in paystack.list_banks()]
+    except ProviderError as error:
+        raise HTTPException(error.status_code, str(error))
 
 
 @router.post("/start")
@@ -54,12 +67,14 @@ def start_kyc(
         raise HTTPException(status.HTTP_409_CONFLICT, "Your identity is already approved.")
 
     try:
-        result = paystack.start_kyc(
+        result = dojah.start_kyc(
             id_type=body.id_type,
             id_number=body.id_number,
             first_name=body.first_name,
             last_name=body.last_name,
             dob=body.dob,
+            bank_code=body.bank_code,
+            account_number=body.account_number,
         )
     except ProviderError as error:
         raise HTTPException(error.status_code, str(error))
@@ -89,7 +104,7 @@ def start_kyc(
         session.commit()
         return status_out(session, user)
 
-    # Paystack has no liveness step. A matching BVN record approves KYC and opens the salary account.
+    # Dojah verifies BVN/NIN/vNIN directly against NIBSS/NIMC and approves KYC to open the salary account.
     user.kyc_status = KYC_APPROVED
     session.add(user)
     audit(session, user.id, "kyc.started", target=f"{body.id_type}:{check.id_last4}")
@@ -120,6 +135,46 @@ def start_kyc(
     background.add_task(send_email, user.email, subject, text)
     session.commit()
     return status_out(session, user)
+
+
+@router.post("/liveness")
+def verify_liveness(
+    body: KycLivenessIn,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+) -> KycLivenessOut:
+    if user.email_verified_at is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Verify your email before your liveness check.")
+    check = latest_check(session, user.id)
+    if user.kyc_status != KYC_APPROVED or check is None or check.status != "verified":
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Complete identity verification before your liveness check.",
+        )
+
+    try:
+        result = dojah.check_liveness(body.image)
+    except ProviderError as error:
+        raise HTTPException(error.status_code, str(error))
+
+    check.liveness_status = "verified" if result.ok else "failed"
+    session.add(check)
+    audit(
+        session,
+        user.id,
+        "kyc.liveness_passed" if result.ok else "kyc.liveness_failed",
+        target=f"{check.id_type}:{check.id_last4}",
+        meta=result.reason,
+    )
+    session.commit()
+    return KycLivenessOut(
+        ok=result.ok,
+        liveness_status=check.liveness_status,
+        probability=result.probability,
+        face_detected=result.face_detected,
+        reason=result.reason,
+        status=status_out(session, user),
+    )
 
 
 @router.get("/status")

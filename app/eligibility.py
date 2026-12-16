@@ -14,6 +14,21 @@ def kyc_required(message: str) -> HTTPException:
     return api_error(status.HTTP_403_FORBIDDEN, "kyc_required", message)
 
 
+def assert_kyc_verified(
+    user: User, message: str = "Finish your identity check before you create a wallet."
+) -> User:
+    """Email verified and KYC approved. Required before creating wallets."""
+    if user.email_verified_at is None:
+        raise kyc_required("Verify your email before you create a wallet.")
+    if user.kyc_status != "approved":
+        raise kyc_required(message)
+    return user
+
+
+def require_kyc_verified(user: User = Depends(current_user)) -> User:
+    return assert_kyc_verified(user)
+
+
 def assert_disburse_eligible(session: Session, user: User) -> User:
     """Email verified, KYC approved and an active salary account. Used by run and pay-in."""
     if user.email_verified_at is None:

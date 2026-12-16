@@ -1,4 +1,13 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
+from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -11,7 +20,7 @@ from app.emails import (
     verification_email,
 )
 from app.limiter import limiter
-from app.models import User, utcnow
+from app.models import PendingRegistration, User, utcnow
 from app.schemas import (
     ChangePasswordIn,
     EmailIn,
@@ -28,12 +37,12 @@ from app.security import (
     REMEMBER_DAYS,
     SESSION_MINUTES,
     clear_session_cookie,
-    consume_code,
+    consume_pending_code,
     consume_token,
     create_session_token,
     current_user,
     hash_password,
-    issue_code,
+    issue_pending_code,
     issue_token,
     set_session_cookie,
     verify_password,
@@ -57,26 +66,34 @@ def register(
     if find_user(session, body.email) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists.")
 
-    user = User(
-        first_name=body.first_name,
-        last_name=body.last_name,
-        email=body.email.lower(),
-        password_hash=hash_password(body.password),
-    )
-    session.add(user)
-    try:
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists.")
+    pending = session.exec(
+        select(PendingRegistration).where(PendingRegistration.email == body.email.lower())
+    ).first()
+    if pending is None:
+        pending = PendingRegistration(
+            first_name=body.first_name,
+            last_name=body.last_name,
+            email=body.email.lower(),
+            password_hash=hash_password(body.password),
+        )
+        session.add(pending)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            pending = session.exec(
+                select(PendingRegistration).where(PendingRegistration.email == body.email.lower())
+            ).first()
+            if pending is None:
+                raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists.")
+        session.refresh(pending)
 
-    session.refresh(user)
-    code = issue_code(session, user, "email_verify", EMAIL_VERIFY_HOURS * 60)
-    subject, text = verification_email(user.first_name, code)
-    background.add_task(send_email, user.email, subject, text)
-    audit(session, user.id, "user.register", target=user.email)
+    code = issue_pending_code(session, pending, EMAIL_VERIFY_HOURS * 60)
+    subject, text = verification_email(pending.first_name, code)
+    background.add_task(send_email, pending.email, subject, text)
+    audit(session, None, "user.register", target=pending.email)
     session.commit()
-    return {"message": "Account created. Check your email to verify it."}
+    return {"message": "Check your email to verify it."}
 
 
 @router.post("/verify-email")
@@ -85,14 +102,35 @@ def verify_email(
     response: Response,
     session: Session = Depends(get_session),
 ) -> dict[str, str | bool]:
-    if body.token:
-        token = consume_token(session, body.token, "email_verify")
-    elif body.email and body.code:
-        token = consume_code(session, body.email, body.code, "email_verify")
-    else:
-        token = None
+    user = None
 
-    user = session.get(User, token.user_id) if token is not None else None
+    if body.token:
+        # Legacy verification link.
+        token = consume_token(session, body.token, "email_verify")
+        user = session.get(User, token.user_id) if token is not None else None
+    elif body.email and body.code:
+        pending = consume_pending_code(session, body.email, body.code)
+        if pending is None:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "This code is invalid or has expired."
+            )
+        # Create the account only now, once the email is verified. If an account
+        # already exists for this email (legacy unverified user), verify it instead
+        # of creating a duplicate.
+        user = find_user(session, pending.email)
+        if user is None:
+            user = User(
+                first_name=pending.first_name,
+                last_name=pending.last_name,
+                email=pending.email,
+                password_hash=pending.password_hash,
+                email_verified_at=utcnow(),
+            )
+            session.add(user)
+            session.flush()
+        user.email_verified_at = user.email_verified_at or utcnow()
+        session.delete(pending)
+
     if user is None:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "This code is invalid or has expired."
@@ -115,12 +153,14 @@ def resend_verification(
     background: BackgroundTasks,
     session: Session = Depends(get_session),
 ) -> dict[str, str]:
-    user = find_user(session, body.email)
-    if user is not None and user.email_verified_at is None:
-        code = issue_code(session, user, "email_verify", EMAIL_VERIFY_HOURS * 60)
-        subject, text = verification_email(user.first_name, code)
-        background.add_task(send_email, user.email, subject, text)
-        audit(session, user.id, "auth.verification_resent")
+    pending = session.exec(
+        select(PendingRegistration).where(PendingRegistration.email == body.email.lower())
+    ).first()
+    if pending is not None:
+        code = issue_pending_code(session, pending, EMAIL_VERIFY_HOURS * 60)
+        subject, text = verification_email(pending.first_name, code)
+        background.add_task(send_email, pending.email, subject, text)
+        audit(session, None, "auth.verification_resent", target=pending.email)
         session.commit()
     return {"message": "If the account needs verification, a new email is on its way."}
 
@@ -131,15 +171,43 @@ def login(
     request: Request,
     body: LoginIn,
     response: Response,
+    background: BackgroundTasks,
     session: Session = Depends(get_session),
 ) -> UserOut:
     user = find_user(session, body.email)
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Email or password is not correct.")
     if user.email_verified_at is None:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN,
-            "Verify your email before you sign in.",
+        # The account exists but the email was never verified. Send a fresh
+        # verification code and tell the client to continue at the verify page.
+        pending = session.exec(
+            select(PendingRegistration).where(PendingRegistration.email == user.email)
+        ).first()
+        if pending is None:
+            pending = PendingRegistration(
+                first_name=user.first_name,
+                last_name=user.last_name,
+                email=user.email,
+                password_hash=user.password_hash,
+            )
+            session.add(pending)
+            session.commit()
+            session.refresh(pending)
+        code = issue_pending_code(session, pending, EMAIL_VERIFY_HOURS * 60)
+        subject, text = verification_email(pending.first_name, code)
+        background.add_task(send_email, pending.email, subject, text)
+        audit(session, user.id, "auth.verification_resent", target=user.email)
+        session.commit()
+        # Return a response (not an exception) so the background email task runs.
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={
+                "error": {
+                    "code": "email_unverified",
+                    "message": "A new verification code has been sent to your email.",
+                    "email": user.email,
+                }
+            },
         )
 
     minutes = REMEMBER_DAYS * 24 * 60 if body.remember_me else SESSION_MINUTES

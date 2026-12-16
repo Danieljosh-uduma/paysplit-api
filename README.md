@@ -36,7 +36,7 @@ The API allows credentials only from the exact `WEB_BASE_URL`. When `APP_BASE_UR
 
 ## Main endpoints
 
-- `/api/auth/*`, `/api/profile`, `/api/kyc/*`, `/api/salary/account`
+- `/api/auth/*` — `POST /auth/register` stores a pending registration and sends a verification code; the account is created only when the code is verified with `POST /auth/verify-email`. `/api/profile`, `/api/kyc/*`, `/api/salary/account`
 - `/api/wallets`, `/api/beneficiaries`, `/api/rules`
 - `/api/dashboard`, `/api/splits`, `/api/transactions` (including CSV/PDF statements and receipt PDFs), `/api/notifications`
 - `/api/admin/*` (admin-only), `/api/webhooks/hepaid`
@@ -52,6 +52,8 @@ Money amounts are integer kobo. The ledger is the source of truth for balances a
 cd api
 DATABASE_URL=sqlite:///./paysplit-demo.db make seed-demo
 ```
+
+`make credit EMAIL=you@example.com` credits an existing eligible account (verified email, approved KYC, active salary account) with ₦50,000 through the same ingestion and split path as admin pay-in. Pass `AMOUNT=75000` to change the naira amount. It uses the configured `DATABASE_URL`.
 
 ## Checks
 
