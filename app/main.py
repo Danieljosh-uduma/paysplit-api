@@ -62,7 +62,15 @@ async def lifespan(_: FastAPI):
         scheduler.shutdown(wait=False)
 
 
-app = FastAPI(title="PaySplit API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(
+    title="PaySplit API",
+    version="0.1.0",
+    description=(
+        "PaySplit API. Code: [paysplit-api](https://github.com/Danieljosh-uduma/paysplit-api) "
+        "· [paysplit-web](https://github.com/Danieljosh-uduma/paysplit-web)"
+    ),
+    lifespan=lifespan,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.web_base_url],
@@ -98,6 +106,15 @@ app.include_router(notifications.router, prefix=API_PREFIX)
 app.include_router(admin.router, prefix=API_PREFIX)
 app.include_router(webhooks.router, prefix=API_PREFIX)
 app.include_router(jobs.router, prefix=API_PREFIX)
+
+
+@app.get("/")
+def root() -> dict[str, str]:
+    return {
+        "name": "PaySplit API",
+        "api_github": "https://github.com/Danieljosh-uduma/paysplit-api",
+        "web_github": "https://github.com/Danieljosh-uduma/paysplit-web",
+    }
 
 
 @app.get("/health")
